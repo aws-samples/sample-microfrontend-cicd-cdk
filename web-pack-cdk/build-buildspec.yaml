@@ -1,0 +1,46 @@
+version: 0.2
+
+# Build buildspec for the Infrastructure (CDK) microservice.
+# This buildspec synthesizes the CDK application and produces the
+# CloudFormation templates as build artifacts.
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.14
+      nodejs: 22
+    commands:
+      - echo "Installing AWS CDK CLI..."
+      - npm install -g aws-cdk
+      - echo "Installing Python dependencies..."
+      - pip install -r requirements.txt
+
+  pre_build:
+    commands:
+      - echo "Verifying CDK version..."
+      - cdk --version
+      - echo "Running CDK synth to validate templates..."
+      - cdk synth -c env=$ENVIRONMENT --quiet
+
+  build:
+    commands:
+      - echo "Build started on $(date)"
+      - echo "Synthesizing CloudFormation templates..."
+      - cdk synth -c env=$ENVIRONMENT -o cdk.out
+      - cdk diff -c env=$ENVIRONMENT
+      - echo "Listing stacks..."
+      - cdk ls -c env=$ENVIRONMENT
+
+  post_build:
+    commands:
+      - echo "Build completed on $(date)"
+
+artifacts:
+  files:
+    - '**/*'
+  base-directory: '.'
+
+cache:
+  paths:
+    - '/root/.npm/**/*'
+    - '.venv/**/*'

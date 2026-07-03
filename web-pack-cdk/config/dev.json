@@ -1,0 +1,495 @@
+{
+    "environment": "dev",
+    "branch": "dev",
+    "shared_infrastructure": {
+        "kms_key_alias": "{env}-shared-kms-key",
+        "bucket_configurations": [
+            {
+                "bucket_name": "{env}-logging-{account_no}-{account_region}",
+                "versioning": true,
+                "restrict_public_buckets": true,
+                "block_public_policy": true,
+                "enforce_ssl": true,
+                "block_public_acls": true,
+                "lifecycle_configurations": {
+                    "expire-old-logs": {
+                        "enable": true,
+                        "expiration": 365,
+                        "noncurrent_version_expiration": 90,
+                        "noncurrent_version_transitions": {
+                            "storage_class": "Glacier",
+                            "transition_after": 30
+                        },
+                        "current_version_transitions": "",
+                        "bucket_json_policy": null
+                    }
+                },
+                "logging_bucket": true
+            },
+            {
+                "bucket_name": "{env}-cdk-artifact-{account_no}-{account_region}",
+                "versioning": true,
+                "restrict_public_buckets": true,
+                "block_public_policy": true,
+                "enforce_ssl": true,
+                "block_public_acls": true,
+                "lifecycle_configurations": {
+                    "lifecycle_config1": {
+                        "enable": true,
+                        "expiration": "",
+                        "noncurrent_version_expiration": 90,
+                        "noncurrent_version_transitions": {
+                            "storage_class": "Glacier",
+                            "transition_after": 30
+                        },
+                        "current_version_transitions": "",
+                        "bucket_json_policy": null
+                    }
+                },
+                "logging_bucket": false,
+                "logging_target_bucket": "{env}-logging-{account_no}-{account_region}",
+                "logging_target_prefix": "s3-access-logs/artifact/"
+            },
+            {
+                "bucket_name": "{env}-web-assets-{account_no}-{account_region}",
+                "versioning": true,
+                "restrict_public_buckets": true,
+                "block_public_policy": true,
+                "enforce_ssl": true,
+                "block_public_acls": true,
+                "lifecycle_configurations": {},
+                "logging_bucket": false,
+                "logging_target_bucket": "{env}-logging-{account_no}-{account_region}",
+                "logging_target_prefix": "s3-access-logs/web/"
+            }
+        ],
+        "cloudfront_configurations": [
+            {
+                "distribution_name": "{env}-shell-cf",
+                "comment": "Shell (Admin) CloudFront Distribution",
+                "default_root_object": "index.html",
+                "price_class": "PriceClass_100",
+                "enabled": true,
+                "http_version": "http2and3",
+                "minimum_protocol_version": "TLSv1.2_2021",
+                "origins": [
+                    {
+                        "origin_id": "s3-web-origin",
+                        "s3_bucket_ref": "{env}-web-assets-{account_no}-{account_region}",
+                        "origin_path": "",
+                        "origin_access_control": {
+                            "enabled": true,
+                            "name": "{env}-shell-oac",
+                            "description": "OAC for Shell S3 bucket",
+                            "signing_behavior": "always",
+                            "signing_protocol": "sigv4",
+                            "origin_type": "s3"
+                        }
+                    }
+                ],
+                "default_cache_behavior": {
+                    "allowed_methods": ["GET", "HEAD", "OPTIONS"],
+                    "cached_methods": ["GET", "HEAD"],
+                    "viewer_protocol_policy": "redirect-to-https",
+                    "compress": true,
+                    "cache_policy": "CachingOptimized"
+                },
+                "custom_error_responses": [
+                    {
+                        "error_code": 403,
+                        "response_code": 200,
+                        "response_page_path": "/index.html",
+                        "error_caching_min_ttl": 300
+                    },
+                    {
+                        "error_code": 404,
+                        "response_code": 200,
+                        "response_page_path": "/index.html",
+                        "error_caching_min_ttl": 300
+                    }
+                ],
+                "logging": {
+                    "enabled": true,
+                    "bucket_ref": "{env}-logging-{account_no}-{account_region}",
+                    "prefix": "cloudfront-logs/"
+                },
+                "response_headers_policy": {
+                    "name": "{env}-shell-security-headers",
+                    "security_headers": {
+                        "strict_transport_security": true,
+                        "strict_transport_security_max_age": 63072000,
+                        "strict_transport_security_include_subdomains": true,
+                        "strict_transport_security_preload": true,
+                        "content_type_options": true,
+                        "frame_options": "DENY",
+                        "referrer_policy": "strict-origin-when-cross-origin",
+                        "xss_protection": true,
+                        "content_security_policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
+                    }
+                }
+            }
+        ]
+    },
+    "microservices": [
+        {
+            "name": "infrastructure",
+            "artifact_bucket_ref": "{env}-cdk-artifact-{account_no}-{account_region}",
+            "deploy_bucket_ref": "{env}-web-assets-{account_no}-{account_region}",
+            "log_retention_days": 90,
+            "cloudfront_distribution_refs": [],
+            "codecommit_configurations": [
+                {
+                    "repository_name": "webpack-infrastructure-repo",
+                    "description": "Infrastructure as Code repository",
+                    "create_new": true
+                }
+            ],
+            "codebuild_configurations": [
+                {
+                    "project_name": "{env}-infrastructure-build",
+                    "description": "Build project for Infrastructure",
+                    "build_spec": "build-buildspec.yaml",
+                    "role_type": "build_test",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-infrastructure-build" }
+                    }
+                },
+                {
+                    "project_name": "{env}-infrastructure-test",
+                    "description": "Test project for Infrastructure",
+                    "build_spec": "test-buildspec.yaml",
+                    "role_type": "build_test",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-infrastructure-test" }
+                    }
+                },
+                {
+                    "project_name": "{env}-infrastructure-deploy",
+                    "description": "Deploy project for Infrastructure",
+                    "build_spec": "deploy-buildspec.yaml",
+                    "role_type": "deploy",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-infrastructure-deploy" }
+                    }
+                }
+            ],
+            "codepipeline_configurations": [
+                {
+                    "pipeline_name": "{env}-infrastructure-pipeline",
+                    "restart_execution_on_update": true,
+                    "s3_deploy_enabled": false,
+                    "stages": [
+                        { "stage_name": "Source", "actions": [{ "action_name": "CodeCommit_Source", "provider": "CodeCommit", "codecommit_repo_ref": "webpack-infrastructure-repo", "output_artifact": "SourceOutput" }] },
+                        { "stage_name": "BuildAndTest", "actions": [
+                            { "action_name": "Build", "provider": "CodeBuild", "codebuild_project_ref": "{env}-infrastructure-build", "input_artifact": "SourceOutput", "output_artifact": "BuildOutput", "run_order": 1 },
+                            { "action_name": "Test", "provider": "CodeBuild", "codebuild_project_ref": "{env}-infrastructure-test", "input_artifact": "SourceOutput", "output_artifact": "TestOutput", "run_order": 1 }
+                        ]},
+                        { "stage_name": "Approval", "actions": [{ "action_name": "ManualApproval", "provider": "Manual", "custom_data": "Review build/test results before deploying." }] },
+                        { "stage_name": "Deploy", "actions": [{ "action_name": "S3Deploy", "provider": "S3", "input_artifact": "BuildOutput", "s3_bucket_ref": "{env}-web-assets-{account_no}-{account_region}", "extract": true, "run_order": 1 }] },
+                        { "stage_name": "PostDeploy", "actions": [{ "action_name": "PostDeployActions", "provider": "CodeBuild", "codebuild_project_ref": "{env}-infrastructure-deploy", "input_artifact": "BuildOutput", "output_artifact": "PostDeployOutput", "run_order": 1 }] }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "shell",
+            "artifact_bucket_ref": "{env}-cdk-artifact-{account_no}-{account_region}",
+            "deploy_bucket_ref": "{env}-web-assets-{account_no}-{account_region}",
+            "log_retention_days": 90,
+            "cloudfront_distribution_refs": ["{env}-shell-cf"],
+            "codecommit_configurations": [
+                {
+                    "repository_name": "shell-repo",
+                    "description": "Shell (Admin) application source code repository",
+                    "create_new": true
+                }
+            ],
+            "codebuild_configurations": [
+                {
+                    "project_name": "{env}-shell-build",
+                    "description": "Build project for Shell",
+                    "build_spec": "build-buildspec.yaml",
+                    "role_type": "build_test",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-shell-build" }
+                    }
+                },
+                {
+                    "project_name": "{env}-shell-test",
+                    "description": "Test project for Shell",
+                    "build_spec": "test-buildspec.yaml",
+                    "role_type": "build_test",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-shell-test" }
+                    }
+                },
+                {
+                    "project_name": "{env}-shell-deploy",
+                    "description": "Post-deploy project for Shell",
+                    "build_spec": "deploy-buildspec.yaml",
+                    "role_type": "deploy",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" },
+                            { "name": "DISTRIBUTION_ID", "value": "", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-shell-deploy" }
+                    }
+                }
+            ],
+            "codepipeline_configurations": [
+                {
+                    "pipeline_name": "{env}-shell-pipeline",
+                    "restart_execution_on_update": true,
+                    "stages": [
+                        { "stage_name": "Source", "actions": [{ "action_name": "CodeCommit_Source", "provider": "CodeCommit", "codecommit_repo_ref": "shell-repo", "output_artifact": "SourceOutput" }] },
+                        { "stage_name": "BuildAndTest", "actions": [
+                            { "action_name": "Build", "provider": "CodeBuild", "codebuild_project_ref": "{env}-shell-build", "input_artifact": "SourceOutput", "output_artifact": "BuildOutput", "run_order": 1 },
+                            { "action_name": "Test", "provider": "CodeBuild", "codebuild_project_ref": "{env}-shell-test", "input_artifact": "SourceOutput", "output_artifact": "TestOutput", "run_order": 1 }
+                        ]},
+                        { "stage_name": "Approval", "actions": [{ "action_name": "ManualApproval", "provider": "Manual", "custom_data": "Review build/test results before deploying." }] },
+                        { "stage_name": "Deploy", "actions": [{ "action_name": "S3Deploy", "provider": "S3", "input_artifact": "BuildOutput", "s3_bucket_ref": "{env}-web-assets-{account_no}-{account_region}", "extract": true, "run_order": 1 }] },
+                        { "stage_name": "PostDeploy", "actions": [{ "action_name": "PostDeployActions", "provider": "CodeBuild", "codebuild_project_ref": "{env}-shell-deploy", "input_artifact": "BuildOutput", "output_artifact": "PostDeployOutput", "run_order": 1 }] }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "tasks",
+            "artifact_bucket_ref": "{env}-cdk-artifact-{account_no}-{account_region}",
+            "deploy_bucket_ref": "{env}-web-assets-{account_no}-{account_region}",
+            "log_retention_days": 90,
+            "cloudfront_distribution_refs": ["{env}-shell-cf"],
+            "codecommit_configurations": [
+                {
+                    "repository_name": "tasks-repo",
+                    "description": "Tasks application source code repository",
+                    "create_new": true
+                }
+            ],
+            "codebuild_configurations": [
+                {
+                    "project_name": "{env}-tasks-build",
+                    "description": "Build project for Tasks",
+                    "build_spec": "build-buildspec.yaml",
+                    "role_type": "build_test",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-tasks-build" }
+                    }
+                },
+                {
+                    "project_name": "{env}-tasks-test",
+                    "description": "Test project for Tasks",
+                    "build_spec": "test-buildspec.yaml",
+                    "role_type": "build_test",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-tasks-test" }
+                    }
+                },
+                {
+                    "project_name": "{env}-tasks-deploy",
+                    "description": "Post-deploy project for Tasks",
+                    "build_spec": "deploy-buildspec.yaml",
+                    "role_type": "deploy",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" },
+                            { "name": "DISTRIBUTION_ID", "value": "", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-tasks-deploy" }
+                    }
+                }
+            ],
+            "codepipeline_configurations": [
+                {
+                    "pipeline_name": "{env}-tasks-pipeline",
+                    "restart_execution_on_update": true,
+                    "stages": [
+                        { "stage_name": "Source", "actions": [{ "action_name": "CodeCommit_Source", "provider": "CodeCommit", "codecommit_repo_ref": "tasks-repo", "output_artifact": "SourceOutput" }] },
+                        { "stage_name": "BuildAndTest", "actions": [
+                            { "action_name": "Build", "provider": "CodeBuild", "codebuild_project_ref": "{env}-tasks-build", "input_artifact": "SourceOutput", "output_artifact": "BuildOutput", "run_order": 1 },
+                            { "action_name": "Test", "provider": "CodeBuild", "codebuild_project_ref": "{env}-tasks-test", "input_artifact": "SourceOutput", "output_artifact": "TestOutput", "run_order": 1 }
+                        ]},
+                        { "stage_name": "Approval", "actions": [{ "action_name": "ManualApproval", "provider": "Manual", "custom_data": "Review build/test results before deploying." }] },
+                        { "stage_name": "Deploy", "actions": [{ "action_name": "S3Deploy", "provider": "S3", "input_artifact": "BuildOutput", "s3_bucket_ref": "{env}-web-assets-{account_no}-{account_region}", "extract": true, "run_order": 1 }] },
+                        { "stage_name": "PostDeploy", "actions": [{ "action_name": "PostDeployActions", "provider": "CodeBuild", "codebuild_project_ref": "{env}-tasks-deploy", "input_artifact": "BuildOutput", "output_artifact": "PostDeployOutput", "run_order": 1 }] }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "analytics",
+            "artifact_bucket_ref": "{env}-cdk-artifact-{account_no}-{account_region}",
+            "deploy_bucket_ref": "{env}-web-assets-{account_no}-{account_region}",
+            "log_retention_days": 90,
+            "cloudfront_distribution_refs": ["{env}-shell-cf"],
+            "codecommit_configurations": [
+                {
+                    "repository_name": "analytics-repo",
+                    "description": "Analytics application source code repository",
+                    "create_new": true
+                }
+            ],
+            "codebuild_configurations": [
+                {
+                    "project_name": "{env}-analytics-build",
+                    "description": "Build project for Analytics",
+                    "build_spec": "build-buildspec.yaml",
+                    "role_type": "build_test",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-analytics-build" }
+                    }
+                },
+                {
+                    "project_name": "{env}-analytics-test",
+                    "description": "Test project for Analytics",
+                    "build_spec": "test-buildspec.yaml",
+                    "role_type": "build_test",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-analytics-test" }
+                    }
+                },
+                {
+                    "project_name": "{env}-analytics-deploy",
+                    "description": "Post-deploy project for Analytics",
+                    "build_spec": "deploy-buildspec.yaml",
+                    "role_type": "deploy",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "{env}", "type": "PLAINTEXT" },
+                            { "name": "DISTRIBUTION_ID", "value": "", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": { "enabled": true, "group_name": "/codebuild/{env}-analytics-deploy" }
+                    }
+                }
+            ],
+            "codepipeline_configurations": [
+                {
+                    "pipeline_name": "{env}-analytics-pipeline",
+                    "restart_execution_on_update": true,
+                    "stages": [
+                        { "stage_name": "Source", "actions": [{ "action_name": "CodeCommit_Source", "provider": "CodeCommit", "codecommit_repo_ref": "analytics-repo", "output_artifact": "SourceOutput" }] },
+                        { "stage_name": "BuildAndTest", "actions": [
+                            { "action_name": "Build", "provider": "CodeBuild", "codebuild_project_ref": "{env}-analytics-build", "input_artifact": "SourceOutput", "output_artifact": "BuildOutput", "run_order": 1 },
+                            { "action_name": "Test", "provider": "CodeBuild", "codebuild_project_ref": "{env}-analytics-test", "input_artifact": "SourceOutput", "output_artifact": "TestOutput", "run_order": 1 }
+                        ]},
+                        { "stage_name": "Approval", "actions": [{ "action_name": "ManualApproval", "provider": "Manual", "custom_data": "Review build/test results before deploying." }] },
+                        { "stage_name": "Deploy", "actions": [{ "action_name": "S3Deploy", "provider": "S3", "input_artifact": "BuildOutput", "s3_bucket_ref": "{env}-web-assets-{account_no}-{account_region}", "extract": true, "run_order": 1 }] },
+                        { "stage_name": "PostDeploy", "actions": [{ "action_name": "PostDeployActions", "provider": "CodeBuild", "codebuild_project_ref": "{env}-analytics-deploy", "input_artifact": "BuildOutput", "output_artifact": "PostDeployOutput", "run_order": 1 }] }
+                    ]
+                }
+            ]
+        }
+    ]
+}

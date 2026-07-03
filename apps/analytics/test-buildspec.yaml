@@ -1,0 +1,40 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+    commands:
+      - npm install
+  pre_build:
+    commands:
+      - echo "Verifying test environment..."
+      - node --version
+      - npm --version
+  build:
+    commands:
+      - echo "Running Automated Security Helper (ASH) scan..."
+      - |
+          export PATH="${PATH}:$HOME/.local/bin"
+          curl -sSfL https://astral.sh/uv/install.sh | sh
+          alias ash="uvx git+https://github.com/awslabs/automated-security-helper.git@v3.5.3"
+          ash --source-dir . --output-dir "ash_output" 
+      - ls -l ash_output/
+  post_build:
+    commands:
+      - echo "Tests completed on $(date)"
+
+reports:
+  ash-security-reports:
+    files:
+      - 'ash_output/reports/ash.junit.xml'
+    file-format: JUNITXML
+
+artifacts:
+  files:
+    - 'ash_output/**/*'
+  base-directory: '.'
+
+cache:
+  paths:
+    - 'node_modules/**/*'

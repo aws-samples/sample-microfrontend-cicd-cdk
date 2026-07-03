@@ -1,0 +1,22 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+  build:
+    commands:
+      - echo "Building analytics application..."
+      - npm install
+      - npm run build
+      - echo "Moving dist content to analytics/ folder for S3 deploy..."
+      - mkdir -p analytics
+      - mv dist/* analytics/
+  post_build:
+    commands:
+      - echo "Build completed on $(date)"
+
+artifacts:
+  files:
+    - "analytics/**/*"
+    - "deploy-buildspec.yaml"

@@ -1,0 +1,53 @@
+version: 0.2
+
+# Deploy buildspec for the Infrastructure (CDK) microservice.
+# Deploys all CDK stacks and invalidates CloudFront cache.
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.14
+      nodejs: 22
+    commands:
+      - echo "Installing AWS CDK CLI..."
+      - npm install -g aws-cdk
+      - echo "Installing Python dependencies..."
+      - pip install -r requirements.txt
+
+  pre_build:
+    commands:
+      - echo "Verifying deployment environment..."
+      - cdk --version
+      - aws sts get-caller-identity
+      - echo "Running CDK diff before deploy..."
+      - cdk diff --all -c env=$ENVIRONMENT || true
+
+  build:
+    commands:
+      - echo "Deploying CDK stacks..."
+      - cdk deploy --all -c env=$ENVIRONMENT --require-approval never
+      - echo "Deployment completed on $(date)"
+
+  post_build:
+    commands:
+      - echo "Creating CloudFront invalidation..."
+      - |
+        if [ -n "$DISTRIBUTION_ID" ]; then
+          aws cloudfront create-invalidation \
+            --distribution-id $DISTRIBUTION_ID \
+            --paths "/*"
+          echo "CloudFront invalidation created for distribution: $DISTRIBUTION_ID"
+        else
+          echo "No DISTRIBUTION_ID set, skipping CloudFront invalidation."
+        fi
+      - echo "Post-deploy actions completed on $(date)"
+
+artifacts:
+  files:
+    - 'cdk.out/**/*'
+  base-directory: '.'
+
+cache:
+  paths:
+    - '/root/.npm/**/*'
+    - '.venv/**/*'

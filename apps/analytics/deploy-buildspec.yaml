@@ -1,0 +1,13 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+  build:
+    commands:
+      - echo "Invalidating CloudFront distribution ${DISTRIBUTION_ID}"
+      - aws cloudfront create-invalidation --distribution-id ${DISTRIBUTION_ID} --paths "/analytics/*"
+  post_build:
+    commands:
+      - echo "Deploy completed on $(date)"

@@ -1,0 +1,20 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+  build:
+    commands:
+      - echo "Building shell application..."
+      - npm install
+      - npm run build
+      - cp deploy-buildspec.yaml dist/
+  post_build:
+    commands:
+      - echo "Build completed on $(date)"
+
+artifacts:
+  files:
+    - "**/*"
+  base-directory: dist

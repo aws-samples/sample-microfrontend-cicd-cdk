@@ -1,0 +1,432 @@
+{
+    "_description": "Complete configuration reference showing ALL supported options. Copy and trim to create your environment config in config/{env}.json.",
+
+    "environment": "dev",
+    "branch": "dev",
+
+    "shared_infrastructure": {
+
+        "bucket_configurations": [
+            {
+                "_description": "Logging bucket — receives access logs from other buckets, CloudFront, and CodeBuild.",
+                "bucket_name": "my-app-logging-{account_no}-{account_region}",
+                "versioning": true,
+                "restrict_public_buckets": true,
+                "block_public_policy": true,
+                "enforce_ssl": true,
+                "block_public_acls": true,
+                "logging_bucket": true,
+                "cors_configurations": [],
+                "lifecycle_configurations": {
+                    "archive-old-logs": {
+                        "enable": true,
+                        "expiration": 365,
+                        "noncurrent_version_expiration": 90,
+                        "noncurrent_version_transitions": {
+                            "storage_class": "Glacier",
+                            "transition_after": 30
+                        },
+                        "current_version_transitions": {
+                            "storage_class": "INTELLIGENT_TIERING",
+                            "transition_after": 60
+                        },
+                        "bucket_json_policy": null
+                    }
+                }
+            },
+            {
+                "_description": "Web content bucket — serves static assets via CloudFront.",
+                "bucket_name": "my-app-web-{account_no}-{account_region}",
+                "versioning": true,
+                "restrict_public_buckets": true,
+                "block_public_policy": true,
+                "enforce_ssl": true,
+                "block_public_acls": true,
+                "logging_bucket": false,
+                "logging_target_bucket": "my-app-logging-{account_no}-{account_region}",
+                "logging_target_prefix": "s3-access-logs/web/",
+                "lifecycle_configurations": {},
+
+                "cors_configurations": [
+                    {
+                        "_description": "Allow all origins for GET/HEAD — typical for a public SPA.",
+                        "id": "allow-all-read",
+                        "allowed_methods": ["GET", "HEAD"],
+                        "allowed_origins": ["*"],
+                        "allowed_headers": ["*"],
+                        "exposed_headers": ["ETag", "x-amz-request-id"],
+                        "max_age": 3600
+                    },
+                    {
+                        "_description": "Restrict PUT/POST to a specific domain.",
+                        "id": "restrict-uploads",
+                        "allowed_methods": ["PUT", "POST"],
+                        "allowed_origins": ["https://app.example.com"],
+                        "allowed_headers": ["Content-Type", "Authorization"],
+                        "exposed_headers": [],
+                        "max_age": 600
+                    }
+                ]
+            },
+            {
+                "_description": "Assets bucket — stores user uploads or media files.",
+                "bucket_name": "my-app-assets-{account_no}-{account_region}",
+                "versioning": false,
+                "restrict_public_buckets": true,
+                "block_public_policy": true,
+                "enforce_ssl": true,
+                "block_public_acls": true,
+                "logging_bucket": false,
+                "logging_target_bucket": "my-app-logging-{account_no}-{account_region}",
+                "logging_target_prefix": "s3-access-logs/assets/",
+                "lifecycle_configurations": {
+                    "expire-temp-uploads": {
+                        "enable": true,
+                        "expiration": 30,
+                        "noncurrent_version_expiration": "",
+                        "noncurrent_version_transitions": "",
+                        "current_version_transitions": "",
+                        "bucket_json_policy": null
+                    }
+                },
+                "cors_configurations": [
+                    {
+                        "id": "allow-uploads",
+                        "allowed_methods": ["GET", "PUT", "POST", "DELETE", "HEAD"],
+                        "allowed_origins": ["https://app.example.com", "https://admin.example.com"],
+                        "allowed_headers": ["*"],
+                        "exposed_headers": ["ETag"],
+                        "max_age": 3600
+                    }
+                ]
+            }
+        ],
+
+        "cloudfront_configurations": [
+            {
+                "distribution_name": "my-app-cf-dev",
+                "comment": "My App CloudFront Distribution - Dev",
+                "default_root_object": "index.html",
+                "price_class": "PriceClass_100",
+                "enabled": true,
+                "http_version": "http2and3",
+                "minimum_protocol_version": "TLSv1.2_2021",
+
+                "origins": [
+                    {
+                        "origin_id": "s3-web-origin",
+                        "s3_bucket_ref": "my-app-web-{account_no}-{account_region}",
+                        "origin_path": "",
+                        "origin_access_control": {
+                            "enabled": true,
+                            "name": "my-app-oac-dev",
+                            "description": "OAC for web bucket",
+                            "signing_behavior": "always",
+                            "signing_protocol": "sigv4",
+                            "origin_type": "s3"
+                        }
+                    }
+                ],
+
+                "default_cache_behavior": {
+                    "allowed_methods": ["GET", "HEAD", "OPTIONS"],
+                    "cached_methods": ["GET", "HEAD"],
+                    "viewer_protocol_policy": "redirect-to-https",
+                    "compress": true,
+                    "cache_policy": "CachingOptimized",
+                    "origin_request_policy": "CORS-S3Origin"
+                },
+
+                "response_headers_policy": {
+                    "_description": "Custom response headers policy with CORS, security headers, and custom headers.",
+                    "name": "my-app-response-headers-dev",
+
+                    "cors": {
+                        "_description": "CloudFront-level CORS headers (applied on top of S3 CORS).",
+                        "allow_origins": ["https://app.example.com", "https://admin.example.com"],
+                        "allow_headers": ["Authorization", "Content-Type", "X-Custom-Header"],
+                        "allow_methods": ["GET", "HEAD", "OPTIONS"],
+                        "expose_headers": ["ETag", "X-Request-Id"],
+                        "allow_credentials": false,
+                        "max_age": 86400,
+                        "origin_override": true
+                    },
+
+                    "security_headers": {
+                        "_description": "Standard security headers recommended for web applications.",
+                        "content_type_options": true,
+                        "content_type_options_override": true,
+                        "frame_options": "DENY",
+                        "frame_options_override": true,
+                        "referrer_policy": "strict-origin-when-cross-origin",
+                        "referrer_policy_override": true,
+                        "strict_transport_security": true,
+                        "strict_transport_security_max_age": 31536000,
+                        "strict_transport_security_include_subdomains": true,
+                        "strict_transport_security_preload": true,
+                        "strict_transport_security_override": true,
+                        "xss_protection": true,
+                        "xss_protection_override": true,
+                        "_content_security_policy_description": "Content-Security-Policy MUST go here (security_headers), not in custom_headers below — CloudFront rejects CSP set via the custom headers API.",
+                        "content_security_policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'",
+                        "content_security_policy_override": true
+                    },
+
+                    "custom_headers": [
+                        {
+                            "_description": "custom_headers is for arbitrary/non-reserved headers only. Reserved security headers (Content-Security-Policy, Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, X-XSS-Protection) must be configured via security_headers instead — CloudFront's API rejects them here.",
+                            "header": "X-App-Version",
+                            "value": "1.0.0",
+                            "override": true
+                        },
+                        {
+                            "header": "X-Environment",
+                            "value": "dev",
+                            "override": true
+                        },
+                        {
+                            "header": "Permissions-Policy",
+                            "value": "camera=(), microphone=(), geolocation=()",
+                            "override": true
+                        }
+                    ]
+                },
+
+                "additional_cache_behaviors": [
+                    {
+                        "_description": "API path with no caching.",
+                        "path_pattern": "/api/*",
+                        "viewer_protocol_policy": "https-only",
+                        "cache_policy": "CachingDisabled",
+                        "compress": true,
+                        "allowed_methods": ["GET", "HEAD", "OPTIONS"]
+                    },
+                    {
+                        "_description": "Static assets with aggressive caching.",
+                        "path_pattern": "/static/*",
+                        "viewer_protocol_policy": "redirect-to-https",
+                        "cache_policy": "CachingOptimized",
+                        "compress": true,
+                        "allowed_methods": ["GET", "HEAD"]
+                    }
+                ],
+
+                "custom_error_responses": [
+                    {
+                        "_description": "SPA routing — serve index.html for 403/404.",
+                        "error_code": 403,
+                        "response_code": 200,
+                        "response_page_path": "/index.html",
+                        "error_caching_min_ttl": 300
+                    },
+                    {
+                        "error_code": 404,
+                        "response_code": 200,
+                        "response_page_path": "/index.html",
+                        "error_caching_min_ttl": 300
+                    },
+                    {
+                        "_description": "Custom 500 error page.",
+                        "error_code": 500,
+                        "response_code": 500,
+                        "response_page_path": "/error.html",
+                        "error_caching_min_ttl": 60
+                    }
+                ],
+
+                "logging": {
+                    "enabled": true,
+                    "bucket_ref": "my-app-logging-{account_no}-{account_region}",
+                    "prefix": "cloudfront-logs/"
+                }
+            }
+        ]
+    },
+
+    "microservices": [
+        {
+            "name": "content-aggregator",
+            "_description": "A frontend microservice with full CI/CD pipeline.",
+            "artifact_bucket_ref": "my-app-logging-{account_no}-{account_region}",
+            "deploy_bucket_ref": "my-app-web-{account_no}-{account_region}",
+
+            "codecommit_configurations": [
+                {
+                    "repository_name": "my-app-repo-dev",
+                    "description": "Source code repository - Dev",
+                    "create_new": true
+                }
+            ],
+
+            "codebuild_configurations": [
+                {
+                    "_description": "Build project — compiles/bundles the frontend.",
+                    "project_name": "my-app-build-dev",
+                    "description": "Build project - Dev",
+                    "build_spec": "build-buildspec.yaml",
+                    "role_type": "build_test",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "dev", "type": "PLAINTEXT" },
+                            { "name": "NODE_ENV", "value": "production", "type": "PLAINTEXT" },
+                            { "name": "API_URL", "value": "/api/v1", "type": "PARAMETER_STORE" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": {
+                            "enabled": true,
+                            "group_name": "/codebuild/my-app-build-dev"
+                        },
+                        "s3": {
+                            "enabled": true,
+                            "bucket_ref": "my-app-logging-{account_no}-{account_region}",
+                            "prefix": "codebuild-logs/build/"
+                        }
+                    }
+                },
+                {
+                    "_description": "Test project — runs unit/integration tests.",
+                    "project_name": "my-app-test-dev",
+                    "description": "Test project - Dev",
+                    "build_spec": "test-buildspec.yaml",
+                    "role_type": "build_test",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_MEDIUM",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "dev", "type": "PLAINTEXT" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": {
+                            "enabled": true,
+                            "group_name": "/codebuild/my-app-test-dev"
+                        },
+                        "s3": {
+                            "enabled": true,
+                            "bucket_ref": "my-app-logging-{account_no}-{account_region}",
+                            "prefix": "codebuild-logs/test/"
+                        }
+                    }
+                },
+                {
+                    "_description": "Post-deploy project — e.g. CloudFront invalidation.",
+                    "project_name": "my-app-deploy-dev",
+                    "description": "Post-deploy project - Dev",
+                    "build_spec": "deploy-buildspec.yaml",
+                    "role_type": "deploy",
+                    "environment": {
+                        "build_image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+                        "compute_type": "BUILD_GENERAL1_SMALL",
+                        "type": "LINUX_CONTAINER",
+                        "privileged_mode": false,
+                        "environment_variables": [
+                            { "name": "ENVIRONMENT", "value": "dev", "type": "PLAINTEXT" },
+                            { "name": "DISTRIBUTION_ID", "value": "", "type": "PLAINTEXT" },
+                            { "name": "DB_PASSWORD", "value": "prod/db/password", "type": "SECRETS_MANAGER" }
+                        ]
+                    },
+                    "timeout_in_minutes": 30,
+                    "logging": {
+                        "cloudwatch": {
+                            "enabled": true,
+                            "group_name": "/codebuild/my-app-deploy-dev"
+                        },
+                        "s3": {
+                            "enabled": false,
+                            "bucket_ref": "",
+                            "prefix": ""
+                        }
+                    }
+                }
+            ],
+
+            "codepipeline_configurations": [
+                {
+                    "pipeline_name": "my-app-pipeline-dev",
+                    "restart_execution_on_update": true,
+                    "_description_stages": "Source -> Build+Test (parallel) -> Approval -> S3 Deploy -> PostDeploy. EventBridge rule is auto-created.",
+                    "stages": [
+                        {
+                            "stage_name": "Source",
+                            "actions": [
+                                {
+                                    "action_name": "CodeCommit_Source",
+                                    "provider": "CodeCommit",
+                                    "codecommit_repo_ref": "my-app-repo-dev",
+                                    "output_artifact": "SourceOutput"
+                                }
+                            ]
+                        },
+                        {
+                            "stage_name": "BuildAndTest",
+                            "_description": "Build and Test run in parallel (same run_order).",
+                            "actions": [
+                                {
+                                    "action_name": "Build",
+                                    "provider": "CodeBuild",
+                                    "codebuild_project_ref": "my-app-build-dev",
+                                    "input_artifact": "SourceOutput",
+                                    "output_artifact": "BuildOutput",
+                                    "run_order": 1
+                                },
+                                {
+                                    "action_name": "Test",
+                                    "provider": "CodeBuild",
+                                    "codebuild_project_ref": "my-app-test-dev",
+                                    "input_artifact": "SourceOutput",
+                                    "output_artifact": "TestOutput",
+                                    "run_order": 1
+                                }
+                            ]
+                        },
+                        {
+                            "stage_name": "Approval",
+                            "actions": [
+                                {
+                                    "action_name": "ManualApproval",
+                                    "provider": "Manual",
+                                    "custom_data": "Please review build and test results before deploying."
+                                }
+                            ]
+                        },
+                        {
+                            "stage_name": "Deploy",
+                            "actions": [
+                                {
+                                    "action_name": "S3Deploy",
+                                    "provider": "S3",
+                                    "input_artifact": "BuildOutput",
+                                    "s3_bucket_ref": "my-app-web-{account_no}-{account_region}",
+                                    "extract": true,
+                                    "run_order": 1
+                                }
+                            ]
+                        },
+                        {
+                            "stage_name": "PostDeploy",
+                            "actions": [
+                                {
+                                    "action_name": "PostDeployActions",
+                                    "provider": "CodeBuild",
+                                    "codebuild_project_ref": "my-app-deploy-dev",
+                                    "input_artifact": "BuildOutput",
+                                    "output_artifact": "PostDeployOutput",
+                                    "run_order": 1
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

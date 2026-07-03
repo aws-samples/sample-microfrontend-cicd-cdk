@@ -1,0 +1,61 @@
+version: 0.2
+
+# Test buildspec for the Infrastructure (CDK) microservice.
+# Runs unit tests, CDK diff, and automated security scanning (ASH).
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.14
+      nodejs: 22
+    commands:
+      - echo "Installing AWS CDK CLI..."
+      - npm install -g aws-cdk
+      - echo "Installing Python dependencies..."
+      - pip install -r requirements.txt
+      - pip install -r requirements-dev.txt
+
+  pre_build:
+    commands:
+      - echo "Verifying test environment..."
+      - python --version
+      - cdk --version
+
+  build:
+    commands:
+      - echo "Running unit tests..."
+      - pytest tests/ -v --junitxml=reports/test-results.xml
+      - echo "Running CDK diff to show pending changes..."
+      - cdk diff --all -c env=$ENVIRONMENT || true
+      - echo "Running Automated Security Helper (ASH) scan..."
+      - |
+          export PATH="${PATH}:$HOME/.local/bin"
+          curl -sSfL https://astral.sh/uv/install.sh | sh
+          alias ash="uvx git+https://github.com/awslabs/automated-security-helper.git@v3.5.3"
+          ash --source-dir . --output-dir "ash_output" 
+      - ls -l ash_output/
+
+  post_build:
+    commands:
+      - echo "Tests completed on $(date)"
+
+reports:
+  pytest-reports:
+    files:
+      - 'reports/test-results.xml'
+    file-format: JUNITXML
+  ash-security-reports:
+    files:
+      - 'ash_output/reports/ash.junit.xml'
+    file-format: JUNITXML
+
+artifacts:
+  files:
+    - 'reports/**/*'
+    - 'ash_output/**/*'
+  base-directory: '.'
+
+cache:
+  paths:
+    - '/root/.npm/**/*'
+    - '.venv/**/*'
