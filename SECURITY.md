@@ -1,6 +1,6 @@
 # Security
 
-If you discover a potential security issue in this project, we ask that you notify AWS Security via our [vulnerability reporting page](http://aws.amazon.com/security/vulnerability-reporting/). Please do **not** create a public GitHub issue.
+If you discover a potential security issue in this project, we ask that you notify AWS Security via our [vulnerability reporting page](https://aws.amazon.com/security/vulnerability-reporting/). Please do **not** create a public GitHub issue.
 
 ## Reporting Security Issues
 
@@ -8,7 +8,7 @@ If you discover a potential security issue in this project, we ask that you noti
 
 Instead, please report them to the AWS Security team. You can do this by:
 
-1. Visiting the [AWS Vulnerability Reporting page](http://aws.amazon.com/security/vulnerability-reporting/)
+1. Visiting the [AWS Vulnerability Reporting page](https://aws.amazon.com/security/vulnerability-reporting/)
 2. Following the instructions to submit your report
 
 Please include the following information in your report (as much as you can provide):
@@ -28,15 +28,15 @@ This information will help us triage your report more quickly.
 When using this sample code:
 
 1. **Never commit credentials** - Use AWS Secrets Manager or Systems Manager Parameter Store for sensitive values
-2. **Review IAM permissions** - Follow the principle of least privilege for all IAM roles
-3. **Enable logging** - Configure CloudWatch Logs for Lambda@Edge functions
+2. **Review IAM permissions** - Follow the principle of least privilege for all IAM roles (CodeBuild, CodePipeline, EventBridge)
+3. **Enable logging** - Keep S3 access logging and CloudFront standard logging enabled, and retain CodeBuild logs in CloudWatch
 4. **Use HTTPS** - Always use HTTPS for production deployments
-5. **Rotate secrets** - Regularly rotate OAuth client secrets and other credentials
-6. **Monitor authentication** - Set up CloudWatch alarms for authentication failures
-7. **Keep dependencies updated** - Regularly update npm packages and CDK versions
-8. **Review security groups** - Ensure proper network isolation
-9. **Enable encryption** - Use encryption at rest and in transit for all data
-10. **Test security controls** - Regularly test your authentication and authorization mechanisms
+5. **Restrict bucket access** - Keep S3 public access blocked and serve content only through CloudFront with Origin Access Control (OAC)
+6. **Monitor pipelines** - Set up CloudWatch alarms and notifications for pipeline and build failures
+7. **Keep dependencies updated** - Regularly update npm packages, Python dependencies, and CDK versions
+8. **Review content security headers** - Keep the CloudFront response headers policy (CSP, HSTS, frame options) aligned with your application's needs
+9. **Enable encryption** - Use encryption at rest (KMS) and in transit (TLS) for all data
+10. **Review security scan results** - Act on findings from the ASH security scans that run in the pipeline test stage
 
 ## Use a Custom ACM Certificate for TLS Enforcement
 

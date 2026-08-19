@@ -40,7 +40,7 @@ The diagram above illustrates the end-to-end architecture:
 ## Repository Structure
 
 ```
-microservice-frontend-cicd-cdk/
+sample-microfrontend-cicd-cdk/
 ├── apps/
 │   ├── shell/              # Host application (navigation, shared state)
 │   ├── tasks/              # Tasks micro-frontend (Kanban board)
@@ -75,8 +75,8 @@ All assets are served through Amazon CloudFront with S3 as the origin. Users wor
 
 ## Prerequisites
 
-- **Node.js 20+** and **npm 9+**
-- **Python 3.13+** (for CDK infrastructure)
+- **Node.js 24+** and **npm 11+**
+- **Python 3.14+** (for CDK infrastructure)
 - **AWS CDK CLI** (`npm install -g aws-cdk`)
 - **AWS CLI** configured with appropriate credentials
 - Free TCP ports `3000`, `3001`, `3002` for local development
@@ -174,8 +174,8 @@ Each microservice pipeline executes the following stages:
 | Stage | Action | Buildspec | Description |
 |-------|--------|-----------|-------------|
 | Source | CodeCommit | — | Triggers on push to the configured branch |
-| Build | CodeBuild | `build-buildspec.yaml` | `npm install` → `npm run build` → outputs artifact |
-| Test | CodeBuild | `test-buildspec.yaml` | Runs Automated Security Helper (ASH) scan |
+| BuildAndTest | CodeBuild (Build) | `build-buildspec.yaml` | `npm install` → `npm run build` → outputs artifact (runs in parallel with Test) |
+| BuildAndTest | CodeBuild (Test) | `test-buildspec.yaml` | Runs Automated Security Helper (ASH) scan (runs in parallel with Build) |
 | Approval | Manual | — | Human review gate before production deploy |
 | Deploy | S3 Deploy | — | Extracts build artifact to S3 bucket |
 | PostDeploy | CodeBuild | `deploy-buildspec.yaml` | Invalidates CloudFront cache |
@@ -204,8 +204,9 @@ The deploy CodeBuild projects use these environment variables:
 | Variable | Description | Set By |
 |----------|-------------|--------|
 | `DISTRIBUTION_ID` | CloudFront distribution ID for cache invalidation | CDK (resolved from shared stack) |
-| `S3_BUCKET` | Target S3 bucket name | CDK pipeline configuration |
 | `ENVIRONMENT` | Environment name (dev, staging, prod) | CDK config |
+
+The target S3 bucket is not passed as an environment variable — artifacts are uploaded by the pipeline's S3 Deploy action, configured via `s3_bucket_ref` in `config/<env>.json`.
 
 ### Adding a New Environment
 

@@ -104,7 +104,13 @@ CodeCommit Push (dev branch)
 │       └── microservice_stack.py   # FrontendMicroserviceStack (CI/CD)
 ├── tests/
 │   └── unit/
-│       └── test_web_pack_cdk_stack.py
+│       ├── test_stacks.py
+│       ├── test_s3_construct.py
+│       ├── test_cloudfront_construct.py
+│       ├── test_codebuild_construct.py
+│       ├── test_pipeline_construct.py
+│       ├── test_constants.py
+│       └── test_utils.py
 └── examples/
     └── full-config-reference.json  # Complete config reference
 ```
@@ -121,8 +127,8 @@ These buildspec files are used by the **infrastructure** microservice pipeline (
 
 ## Prerequisites
 
-- Python 3.12+
-- Node.js 20+ (required by CDK CLI)
+- Python 3.14+
+- Node.js 24+ (required by CDK CLI)
 - AWS CDK CLI v2 (`npm install -g aws-cdk`)
 - AWS credentials configured (`aws configure` or environment variables)
 - CDK bootstrap completed in the target account/region
@@ -245,8 +251,10 @@ cdk deploy --all -c env=prod
 | Environment | Branch | Config File |
 |---|---|---|
 | dev | `dev` | `config/dev.json` |
-| staging | `staging` | `config/staging.json` |
-| prod | `main` | `config/prod.json` |
+| staging | `staging` | `config/staging.json` (create as needed) |
+| prod | `main` | `config/prod.json` (create as needed) |
+
+Only `config/dev.json` ships with this repo; the staging and prod rows show the suggested convention.
 
 ---
 

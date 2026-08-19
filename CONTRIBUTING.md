@@ -4,7 +4,7 @@ Thank you for your interest in contributing to this project. Whether it's a bug 
 
 ## Reporting Bugs and Requesting Features
 
-Use the [GitHub issue tracker](https://github.com/aws-samples/sample-microservice-frontend-cicd-cdk/issues) to report bugs or suggest features. Before filing, check existing open and recently closed issues to avoid duplicates.
+Use the [GitHub issue tracker](https://github.com/aws-samples/sample-microfrontend-cicd-cdk/issues) to report bugs or suggest features. Before filing, check existing open and recently closed issues to avoid duplicates.
 
 For bug reports, include:
 
@@ -23,14 +23,14 @@ Describe what you intend to contribute. This avoids duplicate work and gives mai
 
 Prerequisites:
 
-- **Node.js 20+** and **npm 9+**
-- **Python 3.11+** (for CDK infrastructure)
+- **Node.js 24+** and **npm 11+**
+- **Python 3.14+** (for CDK infrastructure)
 - **AWS CDK CLI** (`npm install -g aws-cdk`)
 - Free TCP ports `3000`, `3001`, `3002` for local development
 
 ```bash
-git clone https://github.com/aws-samples/sample-microservice-frontend-cicd-cdk.git
-cd microservice-frontend-cicd-cdk
+git clone https://github.com/aws-samples/sample-microfrontend-cicd-cdk.git
+cd sample-microfrontend-cicd-cdk
 npm install
 npm start
 ```
@@ -89,7 +89,7 @@ Rules:
 ## Repository Structure
 
 ```
-microservice-frontend-cicd-cdk/
+sample-microfrontend-cicd-cdk/
 ├── apps/
 │   ├── shell/              # Host application (navigation, shared state)
 │   ├── tasks/              # Tasks micro-frontend (Kanban board)
@@ -112,7 +112,7 @@ This project has adopted the [Amazon Open Source Code of Conduct](https://aws.gi
 
 ## Security Issue Notifications
 
-If you discover a potential security issue, notify AWS/Amazon Security via the [vulnerability reporting page](http://aws.amazon.com/security/vulnerability-reporting/). Do **not** create a public GitHub issue.
+If you discover a potential security issue, notify AWS/Amazon Security via the [vulnerability reporting page](https://aws.amazon.com/security/vulnerability-reporting/). Do **not** create a public GitHub issue.
 
 ## Licensing
 
